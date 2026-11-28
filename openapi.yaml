@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 0.19.0
+  version: 0.20.0
 paths:
   /api/v1/me:
     get:
@@ -42,6 +42,89 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "404":
           description: The reader owns no such bookshelf
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/v1/me/readings:
+    get:
+      summary: "The books of the reader's catalogue whose reading of theirs has the state asked"
+      parameters:
+        - name: state
+          in: query
+          required: true
+          description: The state of the readings asked
+          schema:
+            type: string
+            enum: [TO_READ, READING]
+      responses:
+        "200":
+          description: The books whose reading has that state
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Book"
+        "400":
+          description: The `state` parameter is absent or not a state to ask
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/v1/me/readings/{bookId}:
+    put:
+      summary: "The reader's reading of an edition of their catalogue, saved whole; forgotten when it holds no state and no rating"
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          description: The edition's id
+          schema:
+            type: string
+            format: uuid
+          examples:
+            200_SET_READING:
+              value: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+            204_FORGET_READING:
+              value: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+            400_RATING_OUT_OF_RANGE:
+              value: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+            404_NOT_IN_MY_CATALOGUE:
+              value: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7"
+      requestBody:
+        required: true
+        description: The reading as the reader sets it, its state and its rating
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reading"
+            examples:
+              200_SET_READING:
+                $ref: "#/components/examples/ReadingInProgressFourStars"
+              204_FORGET_READING:
+                $ref: "#/components/examples/ReadingNone"
+              400_RATING_OUT_OF_RANGE:
+                $ref: "#/components/examples/ReadingSixStars"
+              404_NOT_IN_MY_CATALOGUE:
+                $ref: "#/components/examples/ReadingInProgressFourStars"
+      responses:
+        "200":
+          description: The reading as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reading"
+        "204":
+          description: The reading is forgotten
+        "400":
+          description: The request is invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: No copy of the edition sits on a bookshelf the reader belongs to
           content:
             application/problem+json:
               schema:
@@ -130,7 +213,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
   /api/v1/books/{id}:
     get:
-      summary: "An edition of the reader's catalogue, with its copies on the bookshelves they belong to"
+      summary: "An edition of the reader's catalogue, with its copies on the bookshelves they belong to and the household's readings of it"
       parameters:
         - name: id
           in: path
@@ -144,11 +227,11 @@ paths:
               value: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7"
       responses:
         "200":
-          description: The edition and its copies on the bookshelves the reader belongs to, at least one
+          description: The edition, its copies on the bookshelves the reader belongs to, at least one, and its readings
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Book"
+                $ref: "#/components/schemas/BookWithReadings"
         "400":
           description: The id is not one
           content:
@@ -702,6 +785,46 @@ components:
               description: The copies on the bookshelves the reader belongs to
               items:
                 $ref: "#/components/schemas/Copy"
+    BookWithReadings:
+      description: A book with the reader's reading of it and the other readers'
+      allOf:
+        - $ref: "#/components/schemas/Book"
+        - type: object
+          required: [myReading, readings]
+          properties:
+            myReading:
+              oneOf:
+                - $ref: "#/components/schemas/Reading"
+                - type: "null"
+            readings:
+              type: array
+              items:
+                $ref: "#/components/schemas/HouseholdReading"
+    Reading:
+      type: object
+      description: One reader's part in one edition
+      required: [state, rating]
+      properties:
+        state:
+          oneOf:
+            - $ref: "#/components/schemas/ReadingState"
+            - type: "null"
+        rating:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+    ReadingState:
+      type: string
+      enum: [TO_READ, READING, FINISHED, ABANDONED]
+    HouseholdReading:
+      description: A reading with the reader it belongs to
+      allOf:
+        - $ref: "#/components/schemas/Reading"
+        - type: object
+          required: [reader]
+          properties:
+            reader:
+              $ref: "#/components/schemas/Reader"
     Author:
       type: object
       required: [name, role]
@@ -1013,3 +1136,15 @@ components:
     DefaultBookshelfNotMine:
       value:
         id: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+    ReadingInProgressFourStars:
+      value:
+        state: READING
+        rating: 4
+    ReadingNone:
+      value:
+        state: null
+        rating: null
+    ReadingSixStars:
+      value:
+        state: READING
+        rating: 6
