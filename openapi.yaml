@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 0.20.0
+  version: 0.21.0
 paths:
   /api/v1/me:
     get:
@@ -129,6 +129,56 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/me/tags/{bookId}:
+    put:
+      summary: "The reader's tags on an edition of their catalogue, saved whole; names that match ignoring case and accents count as one"
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          description: The edition's id
+          schema:
+            type: string
+            format: uuid
+          examples:
+            400_TAG_NAME_TOO_LONG:
+              value: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+            404_NOT_IN_MY_CATALOGUE:
+              value: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7"
+      requestBody:
+        required: true
+        description: The names of the reader's tags on the edition, all of them
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 10
+              items:
+                $ref: "#/components/schemas/TagName"
+            examples:
+              400_TAG_NAME_TOO_LONG:
+                $ref: "#/components/examples/TagsNameTooLong"
+      responses:
+        "200":
+          description: The household's tags on the edition, each name once, in no promised order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tag"
+        "400":
+          description: The request is invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: No copy of the edition sits on a bookshelf the reader belongs to
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/v1/isbn/{isbn}:
     get:
       summary: "What is known about an ISBN: the house's book with its copies on the reader's bookshelves, or what the public sources say"
@@ -183,7 +233,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
   /api/v1/books:
     get:
-      summary: "The reader's catalogue: the house's books with a copy on a bookshelf they belong to, fifty at a time, as a shelf reads; with `q`, those its words find"
+      summary: "The reader's catalogue: the house's books with a copy on a bookshelf they belong to, fifty at a time, as a shelf reads; with `q`, those its words find; with `tag`, those that carry it"
       parameters:
         - name: q
           in: query
@@ -191,6 +241,15 @@ paths:
           description: The words of a search; the books they find, or the nearest when they find none; absent, empty or blank, the whole catalogue
           schema:
             type: string
+        - name: tag
+          in: query
+          required: false
+          description: A tag's name, matched ignoring case and accents; the books that carry it, whatever reader put it; with `q`, its words search among them
+          schema:
+            $ref: "#/components/schemas/TagName"
+          examples:
+            400_TAG_TOO_LONG:
+              value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         - name: after
           in: query
           required: false
@@ -206,14 +265,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/BookPage"
         "400":
-          description: The `after` parameter is not an id
+          description: The `after` parameter is not an id, or `tag` is not a tag's name
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
   /api/v1/books/{id}:
     get:
-      summary: "An edition of the reader's catalogue, with its copies on the bookshelves they belong to and the household's readings of it"
+      summary: "An edition of the reader's catalogue, with its copies on the bookshelves they belong to and the household's readings and tags of it"
       parameters:
         - name: id
           in: path
@@ -227,11 +286,11 @@ paths:
               value: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7"
       responses:
         "200":
-          description: The edition, its copies on the bookshelves the reader belongs to, at least one, and its readings
+          description: The edition, its copies on the bookshelves the reader belongs to, at least one, its readings and its tags
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BookWithReadings"
+                $ref: "#/components/schemas/BookDetails"
         "400":
           description: The id is not one
           content:
@@ -365,6 +424,19 @@ paths:
                   type: string
                   minLength: 1
                   pattern: "\\S"
+  /api/v1/tag-names:
+    get:
+      summary: "The names of the tags the reader can see: theirs, and those on the editions of their catalogue, each once"
+      responses:
+        "200":
+          description: The names of the tags the reader can see, in no promised order
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items:
+                  $ref: "#/components/schemas/TagName"
   /api/v1/bookshelves:
     get:
       summary: "The bookshelves the reader belongs to, each with the reader's role on it"
@@ -765,7 +837,7 @@ components:
           description: The value of `after` for the next page; null on the last page
         near:
           type: boolean
-          description: True when the books are the nearest to words that find none; false otherwise, on an empty page and with no `q`
+          description: True when the books are the nearest to words that find none, among those that carry `tag` when it is sent; false otherwise, on an empty page and with no `q`
     Book:
       description: A stored edition, addressed by id
       allOf:
@@ -785,12 +857,12 @@ components:
               description: The copies on the bookshelves the reader belongs to
               items:
                 $ref: "#/components/schemas/Copy"
-    BookWithReadings:
-      description: A book with the reader's reading of it and the other readers'
+    BookDetails:
+      description: A book with the reader's reading of it, the other readers' and the household's tags
       allOf:
         - $ref: "#/components/schemas/Book"
         - type: object
-          required: [myReading, readings]
+          required: [myReading, readings, tags]
           properties:
             myReading:
               oneOf:
@@ -800,6 +872,25 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/HouseholdReading"
+            tags:
+              type: array
+              description: The household's tags on the edition, each name once, in no promised order
+              items:
+                $ref: "#/components/schemas/Tag"
+    Tag:
+      type: object
+      description: A name some reader of the household put on an edition
+      required: [name, mine]
+      properties:
+        name:
+          $ref: "#/components/schemas/TagName"
+        mine:
+          type: boolean
+          description: True when the reader is among those who put it
+    TagName:
+      type: string
+      pattern: "^\\S(.{0,28}\\S)?$"
+      description: 1 to 30 characters, the first and the last not a space
     Reading:
       type: object
       description: One reader's part in one edition
@@ -972,7 +1063,7 @@ components:
       properties:
         type:
           type: string
-          description: A slug under /problems/ the client switches on
+          description: A slug under /problems/ that names the problem; a client reads the status first, and this when the status does not say enough
         title:
           type: string
         status:
@@ -1148,3 +1239,5 @@ components:
       value:
         state: READING
         rating: 6
+    TagsNameTooLong:
+      value: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
