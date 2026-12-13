@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 0.21.0
+  version: 0.22.0
 paths:
   /api/v1/me:
     get:
@@ -46,6 +46,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/me/latest-books:
+    get:
+      summary: "The books of the reader's catalogue whose copies were added last"
+      responses:
+        "200":
+          description: The books, the one whose latest copy was added last first
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: "#/components/schemas/Book"
   /api/v1/me/readings:
     get:
       summary: "The books of the reader's catalogue whose reading of theirs has the state asked"
