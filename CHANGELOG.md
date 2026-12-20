@@ -81,3 +81,6 @@
 
 ## v0.22.0
 - `GET /api/v1/me/latest-books`: the books of the reader's catalogue whose copies were added last, no parameter; `200` an array of `Book`, ten at most, the one whose latest copy on a bookshelf the reader belongs to was added last first, verified on its shape, no example. No byte of an existing answer changes.
+
+## v0.23.0
+- `GET /api/v1/isbn/{isbn}`: `IsbnLookup` gains `myReading`, `readings` and `tags`, required, named and shaped as on `BookDetails`: the reader's reading, the other readers' and the household's tags of the edition when `copies` lists a copy, null and two empty arrays when it lists none; the examples `ONE_PIECE_2_OWNED` and `ONE_PIECE_1` carry them. `POST /api/v1/bookshelves/{id}/books`: `201` an `AddedCopy` in place of a `Copy`, a `Copy` with `bookId`, required, the id of the edition stored, and `myReading`, `readings` and `tags`, required, as on `BookDetails`; the `201` case still generated. `Copy` unchanged where it is listed. No byte of an existing answer changes but the new fields.

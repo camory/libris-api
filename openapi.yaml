@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 0.22.0
+  version: 0.23.0
 paths:
   /api/v1/me:
     get:
@@ -194,7 +194,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
   /api/v1/isbn/{isbn}:
     get:
-      summary: "What is known about an ISBN: the house's book with its copies on the reader's bookshelves, or what the public sources say"
+      summary: "What is known about an ISBN: the house's book with its copies on the reader's bookshelves and, with a copy there, its readings and its tags, or what the public sources say"
       parameters:
         - name: isbn
           in: path
@@ -216,7 +216,7 @@ paths:
               value: "9791000000008"
       responses:
         "200":
-          description: The book, with its copies on the reader's bookshelves
+          description: The book, with its copies on the reader's bookshelves, its readings and its tags
           content:
             application/json:
               schema:
@@ -619,11 +619,11 @@ paths:
                 $ref: "#/components/examples/NewOnePiece1"
       responses:
         "201":
-          description: The copy now on the bookshelf
+          description: The copy now on the bookshelf, with the id of its book, its readings and its tags
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Copy"
+                $ref: "#/components/schemas/AddedCopy"
         "400":
           description: The request is invalid
           content:
@@ -802,11 +802,11 @@ components:
           type: string
           format: uri-reference
     IsbnLookup:
-      description: The edition the sources know for an ISBN, with its copies on the reader's bookshelves
+      description: The edition the sources know for an ISBN, with its copies on the reader's bookshelves and, when it has one there, the readings and the tags of it
       allOf:
         - $ref: "#/components/schemas/Edition"
         - type: object
-          required: [id, isbn13, copies, covers]
+          required: [id, isbn13, copies, covers, myReading, readings, tags]
           properties:
             id:
               type: [string, "null"]
@@ -825,6 +825,21 @@ components:
               description: "The pictures on offer, in the order to try them: the house's own alone when it holds the edition, else the sources' in cascade order; empty when none"
               items:
                 $ref: "#/components/schemas/CoverCandidate"
+            myReading:
+              description: The reader's reading of the edition, null with none and when `copies` is empty
+              oneOf:
+                - $ref: "#/components/schemas/Reading"
+                - type: "null"
+            readings:
+              type: array
+              description: The other readers' readings of the edition, empty when `copies` is empty
+              items:
+                $ref: "#/components/schemas/HouseholdReading"
+            tags:
+              type: array
+              description: The household's tags on the edition, each name once, in no promised order, empty when `copies` is empty
+              items:
+                $ref: "#/components/schemas/Tag"
     NewBook:
       description: The edition to add
       allOf:
@@ -1001,6 +1016,32 @@ components:
           format: uuid
         bookshelf:
           $ref: "#/components/schemas/ReaderBookshelf"
+    AddedCopy:
+      description: A copy just added, with the id of the book it is a copy of, the readings and the tags of it
+      allOf:
+        - $ref: "#/components/schemas/Copy"
+        - type: object
+          required: [bookId, myReading, readings, tags]
+          properties:
+            bookId:
+              type: string
+              format: uuid
+              description: The id of the edition stored, created by the add or held before it
+            myReading:
+              description: The reader's reading of the edition, null with none
+              oneOf:
+                - $ref: "#/components/schemas/Reading"
+                - type: "null"
+            readings:
+              type: array
+              description: The other readers' readings of the edition
+              items:
+                $ref: "#/components/schemas/HouseholdReading"
+            tags:
+              type: array
+              description: The household's tags on the edition, each name once, in no promised order
+              items:
+                $ref: "#/components/schemas/Tag"
     Bookshelf:
       type: object
       required: [id, name]
@@ -1123,6 +1164,9 @@ components:
           - source: BnF
             url: "https://catalogue.bnf.fr/couverture?&appName=NE&idArk=ark:/12148/cb43636708p&couverture=1"
         copies: []
+        myReading: null
+        readings: []
+        tags: []
     OnePiece2Owned:
       value:
         id: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
@@ -1158,6 +1202,18 @@ components:
               id: "1c2f3e4d-5a6b-4c7d-9e8f-0a1b2c3d4e5f"
               name: "Salon"
               role: OWNER
+        myReading:
+          state: READING
+          rating: null
+        readings:
+          - state: FINISHED
+            rating: 5
+            reader:
+              id: "8b3f4e5d-6c7b-4a81-8d92-3e4f5a6b7c83"
+              displayName: "Léa"
+        tags:
+          - name: "shōnen"
+            mine: true
     NewOnePiece1:
       value:
         isbn13: "9782723488525"
