@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 1.0.0
+  version: 1.1.0
 paths:
   /api/v1/me:
     get:
-      summary: "The reader making the request: their profile, role and default bookshelf"
+      summary: "The reader making the request: their profile, role and default bookshelf, and whether Libris can read photos"
       responses:
         "200":
-          description: The reader's identity, role and default bookshelf
+          description: The reader's identity, role and default bookshelf, and whether Libris can read photos
           content:
             application/json:
               schema:
@@ -240,6 +240,71 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "503":
           description: No source answered; a 5xx without this body means Libris itself is unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/v1/photo-scans:
+    post:
+      summary: "What one to four photos of a book say of its edition, or the held edition when Libris holds the ISBN they carry; nothing is stored"
+      requestBody:
+        required: true
+        description: One to four photos, each a part named `photos`
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                photos:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items:
+                    type: string
+                    format: binary
+                    maxLength: 3000000
+                    description: A JPEG of 3 MB at most
+            encoding:
+              photos:
+                contentType: image/jpeg
+            examples:
+              HELD:
+                $ref: "#/components/examples/PhotosHeld"
+              SCANNED:
+                $ref: "#/components/examples/PhotosScanned"
+              400_FIVE_PHOTOS:
+                $ref: "#/components/examples/PhotosFive"
+              404_NO_PHOTO_SCAN:
+                $ref: "#/components/examples/PhotosNoPhotoScan"
+              503_UNAVAILABLE:
+                $ref: "#/components/examples/PhotosLate"
+      responses:
+        "200":
+          description: The held edition as the lookup of its ISBN answers it, or what the photos say
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoScan"
+              examples:
+                HELD:
+                  $ref: "#/components/examples/OnePiece2Owned"
+                SCANNED:
+                  $ref: "#/components/examples/Murena14Scanned"
+        "400":
+          description: No photo, more than four, a photo over 3 MB or one that is no JPEG
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: This Libris cannot read photos
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The photo scan service failed or was late; a 5xx without this body means Libris itself is unavailable
           content:
             application/problem+json:
               schema:
@@ -722,7 +787,7 @@ components:
   schemas:
     CurrentReader:
       type: object
-      required: [id, username, displayName, email, role, defaultBookshelf]
+      required: [id, username, displayName, email, role, defaultBookshelf, photoScanEnabled]
       properties:
         id:
           type: string
@@ -740,6 +805,9 @@ components:
           $ref: "#/components/schemas/ReaderRole"
         defaultBookshelf:
           $ref: "#/components/schemas/Bookshelf"
+        photoScanEnabled:
+          type: boolean
+          description: Whether this Libris can read photos; when false, `POST /api/v1/photo-scans` answers `404`
     ReaderRole:
       type: string
       enum: [READER, ADMIN]
@@ -826,6 +894,66 @@ components:
             covers:
               type: array
               description: "The pictures on offer, in the order to try them: the held edition's own alone when the edition is held, else the sources' in cascade order; empty when none"
+              items:
+                $ref: "#/components/schemas/CoverCandidate"
+    PhotoScan:
+      description: The answer to photos of a book. With an `id`, the edition Libris holds under the ISBN read, as `IsbnLookup` answers it, its `kind`, `title` and `isbn13` never null; with a null `id`, what the photos say, each field null when it was not read
+      allOf:
+        - $ref: "#/components/schemas/ReadersView"
+        - type: object
+          required: [id, isbn13, kind, title, subtitle, contributions, series, collection,
+                     publisher, publicationYear, language, pageCount, summary, copies, covers]
+          properties:
+            id:
+              type: [string, "null"]
+              format: uuid
+              description: The held edition's id, null when the answer is what the photos say
+            isbn13:
+              type: [string, "null"]
+              pattern: "^97[89][0-9]{10}$"
+            kind:
+              oneOf:
+                - $ref: "#/components/schemas/Kind"
+                - type: "null"
+            title:
+              type: [string, "null"]
+              minLength: 1
+              pattern: "\\S"
+            subtitle:
+              type: [string, "null"]
+            contributions:
+              type: array
+              items:
+                $ref: "#/components/schemas/Contribution"
+            series:
+              oneOf:
+                - $ref: "#/components/schemas/SeriesEntry"
+                - type: "null"
+            collection:
+              type: [string, "null"]
+            publisher:
+              type: [string, "null"]
+            publicationYear:
+              type: [integer, "null"]
+              minimum: 1
+            language:
+              type: [string, "null"]
+              description: ISO 639-1 code
+              pattern: "^[a-z]{2}$"
+            pageCount:
+              type: [integer, "null"]
+              minimum: 1
+              description: Null when the answer is what the photos say
+            summary:
+              type: [string, "null"]
+            copies:
+              type: array
+              description: The copies on the bookshelves the reader belongs to, empty with a null `id`
+              items:
+                $ref: "#/components/schemas/Copy"
+            covers:
+              type: array
+              description: "The pictures on offer: the held edition's own alone when the edition is held, else inventaire.io's when it has one for the ISBN read; empty when none"
               items:
                 $ref: "#/components/schemas/CoverCandidate"
     NewEdition:
@@ -1195,6 +1323,34 @@ components:
         tags:
           - name: "shōnen"
             mine: true
+    Murena14Scanned:
+      value:
+        id: null
+        isbn13: "9782505145516"
+        kind: BD
+        title: "À l'ombre de Mithra"
+        subtitle: null
+        contributions:
+          - name: "Jean Dufaux"
+            role: WRITER
+          - name: "Theo"
+            role: ARTIST
+        series:
+          name: "Murena"
+          volumeNumber: 14
+        collection: null
+        publisher: "Dargaud"
+        publicationYear: 2026
+        language: "fr"
+        pageCount: null
+        summary: null
+        covers:
+          - source: inventaire.io
+            url: "https://inventaire.io/img/entities/100x600/5b1c7e0a9d3f4c2e8a6b0d1f2e3c4a5b6d7e8f90"
+        copies: []
+        myReading: null
+        readings: []
+        tags: []
     NewOnePiece1:
       value:
         isbn13: "9782723488525"
@@ -1291,3 +1447,18 @@ components:
         rating: 6
     TagsNameTooLong:
       value: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+    PhotosHeld:
+      value:
+        photos: ["held"]
+    PhotosScanned:
+      value:
+        photos: ["scanned"]
+    PhotosFive:
+      value:
+        photos: ["one", "two", "three", "four", "five"]
+    PhotosNoPhotoScan:
+      value:
+        photos: ["no photo scan"]
+    PhotosLate:
+      value:
+        photos: ["late"]
