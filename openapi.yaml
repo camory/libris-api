@@ -426,12 +426,12 @@ paths:
         - name: bookshelf
           in: query
           required: false
-          description: The id of a bookshelf the reader belongs to; the editions with a copy on it, each with its copies on every bookshelf of the reader; with `q` and `tag`, they narrow together
+          description: The id of a bookshelf the reader belongs to; the editions with a copy on it, each with its copies on every bookshelf of the reader; with `q` and `tag`, they narrow together; an id that names no bookshelf, or one the reader does not belong to, finds no edition
           schema:
             type: string
             format: uuid
           examples:
-            404_NOT_MY_BOOKSHELF:
+            200_NOT_MY_BOOKSHELF:
               value: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
         - name: after
           in: query
@@ -447,14 +447,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CataloguePage"
+              examples:
+                200_NOT_MY_BOOKSHELF:
+                  value:
+                    editions: []
+                    next: null
+                    near: false
         "400":
           description: The `after` or `bookshelf` parameter is not an id, or `tag` is not a tag's name
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: The reader belongs to no such bookshelf
           content:
             application/problem+json:
               schema:
@@ -545,12 +545,12 @@ paths:
         - name: bookshelf
           in: query
           required: false
-          description: The id of a bookshelf the reader belongs to; the series with an edition on it, each read over its editions on that bookshelf
+          description: The id of a bookshelf the reader belongs to; the series with an edition on it, each read over its editions on that bookshelf; an id that names no bookshelf, or one the reader does not belong to, finds no series
           schema:
             type: string
             format: uuid
           examples:
-            404_NOT_MY_BOOKSHELF:
+            200_NOT_MY_BOOKSHELF:
               value: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
       responses:
         "200":
@@ -561,14 +561,11 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Series"
+              examples:
+                200_NOT_MY_BOOKSHELF:
+                  value: []
         "400":
           description: The `bookshelf` parameter is not an id
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: The reader belongs to no such bookshelf
           content:
             application/problem+json:
               schema:
