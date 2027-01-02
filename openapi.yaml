@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Libris API
-  version: 1.3.0
+  version: 1.4.0
 paths:
   /api/v1/me:
     get:
@@ -540,7 +540,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
   /api/v1/series:
     get:
-      summary: "The series of the reader's catalogue: each series with an edition on a bookshelf they belong to; with `bookshelf`, each series with an edition on it"
+      summary: "The series of the reader's catalogue: each series with an edition on a bookshelf they belong to, a name held under two kinds answered by two series; with `bookshelf`, each series with an edition on it"
       parameters:
         - name: bookshelf
           in: query
@@ -618,6 +618,18 @@ paths:
                   type: string
                   minLength: 1
                   pattern: "\\S"
+  /api/v1/series-name-kinds:
+    get:
+      summary: "The names of the series some held edition carries, each once, with the kinds it is carried under"
+      responses:
+        "200":
+          description: The names of the series some edition carries, each with its kinds, in no promised order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SeriesNameKinds"
   /api/v1/author-names:
     get:
       summary: "The names of the authors some held edition carries, each once"
@@ -1306,7 +1318,7 @@ components:
     Series:
       type: object
       description: A series of the reader's catalogue
-      required: [id, name, editionCount, coverUrl, kind]
+      required: [id, name, editionCount, coverUrl, kind, sharesName]
       properties:
         id:
           type: string
@@ -1324,10 +1336,26 @@ components:
           pattern: "^/api/v1/covers/[0-9a-f]{64}$"
           description: The cover of the series' first edition as a shelf reads, null when it has none; asked with a bookshelf, the first on it
         kind:
-          description: The kind every edition of the series shares, null when they differ; asked with a bookshelf, the kind those on it share
-          oneOf:
-            - $ref: "#/components/schemas/Kind"
-            - type: "null"
+          $ref: "#/components/schemas/Kind"
+          description: The series' kind, the kind of each of its editions
+        sharesName:
+          type: boolean
+          description: Whether the reader's catalogue holds a series of this name under another kind; the same with or without a bookshelf asked
+    SeriesNameKinds:
+      type: object
+      description: The name of a series some held edition carries, with the kinds it is carried under
+      required: [name, kinds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: "\\S"
+        kinds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Kind"
     SeriesWithEditions:
       allOf:
         - $ref: "#/components/schemas/Series"
